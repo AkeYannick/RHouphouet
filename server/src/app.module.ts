@@ -16,6 +16,7 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
 import { PaiementsModule } from './modules/paiements/paiements.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { SanteModule } from './modules/sante/sante.module';
+import { SaspayModule } from './modules/saspay/saspay.module';
 import { TableauDeBordModule } from './modules/tableau-de-bord/tableau-de-bord.module';
 
 @Module({
@@ -38,6 +39,7 @@ import { TableauDeBordModule } from './modules/tableau-de-bord/tableau-de-bord.m
     NotificationsModule,
     MessagesModule,
     TableauDeBordModule,
+    SaspayModule,
     EspaceLocataireModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],

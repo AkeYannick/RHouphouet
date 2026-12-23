@@ -41,6 +41,37 @@ class VariablesEnvironnement {
     message: "EXPOSE_OTP doit valoir 'true' ou 'false'",
   })
   EXPOSE_OTP?: string;
+
+  @IsOptional()
+  @IsString({ message: 'SASPAY_API_KEY doit être une chaîne' })
+  @Matches(/^sk_(test|live)_/, {
+    message: 'SASPAY_API_KEY doit commencer par sk_test_ ou sk_live_',
+  })
+  SASPAY_API_KEY?: string;
+
+  @IsOptional()
+  @IsString({ message: 'SASPAY_WEBHOOK_SECRET doit être une chaîne' })
+  SASPAY_WEBHOOK_SECRET?: string;
+
+  @IsOptional()
+  @Matches(/^https?:\/\/[^\s]+$/i, {
+    message: 'APP_URL doit être une URL http(s) sans / final',
+  })
+  APP_URL?: string;
+
+  @IsOptional()
+  @Matches(/^https?:\/\/[^\s]+$/i, {
+    message: 'SASPAY_BASE_URL doit être une URL http(s)',
+  })
+  SASPAY_BASE_URL?: string;
+
+  @IsOptional()
+  @Matches(/^[A-Za-z]{2}$/, { message: 'SASPAY_PAYS doit être un code ISO2 (ex. CI)' })
+  SASPAY_PAYS?: string;
+
+  @IsOptional()
+  @Matches(/^[A-Za-z]{3}$/, { message: 'SASPAY_DEVISE doit être un code ISO3 (ex. XOF)' })
+  SASPAY_DEVISE?: string;
 }
 
 /**

@@ -7,7 +7,8 @@ import { AppModule } from './app.module';
 import { FiltreExceptions } from './common/filters/filtre-exceptions';
 
 async function demarrer() {
-  const application = await NestFactory.create(AppModule);
+  // rawBody conserve le corps brut nécessaire à la vérification des signatures (webhooks SasPay)
+  const application = await NestFactory.create(AppModule, { rawBody: true });
   const configuration = application.get(ConfigService);
 
   application.use(helmet());
