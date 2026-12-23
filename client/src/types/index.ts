@@ -12,6 +12,8 @@ export type TypeNotification = 'LOYER' | 'PAIEMENT' | 'MESSAGE' | 'SYSTEME';
 export type DestinataireNotification = 'ADMIN' | 'LOCATAIRE';
 export type ExpediteurMessage = 'ADMIN' | 'LOCATAIRE';
 export type StatutContrat = 'ACTIF' | 'TERMINE' | 'RESILIE';
+export type StatutSaspay = 'EN_ATTENTE' | 'SUCCESS' | 'ECHEC' | 'ANNULE';
+export type FluxSaspay = 'SOFTPAY' | 'CHECKOUT';
 
 export interface Appartement {
   id: string;
@@ -219,6 +221,49 @@ export interface Contrat {
   clauses: string | null;
   creeLe: string;
   modifieLe: string;
+}
+
+export interface TransactionSaspay {
+  id: string;
+  locataireId: string;
+  loyerId: string;
+  montant: number;
+  devise: string;
+  pays: string;
+  reseau: string | null;
+  flux: FluxSaspay;
+  statut: StatutSaspay;
+  urlPaiement: string | null;
+  montantDebite: string | null;
+  montantNet: string | null;
+  reference: string | null;
+  erreur: string | null;
+  paiementId: string | null;
+  livreLe: string | null;
+  creeLe: string;
+  modifieLe: string;
+  locataire?: Locataire;
+  loyer?: {
+    id: string;
+    mois: string;
+    montantDu: number;
+    montantRecu: number;
+    statut: StatutLoyer;
+  };
+}
+
+export interface StatutSaspayConfiguration {
+  configure: boolean;
+  webhookConfigure: boolean;
+  mode: 'production' | 'test' | null;
+  cleAffichee: string | null;
+  urlWebhook: string;
+  pays: string;
+  devise: string;
+  apiJoignable: boolean;
+  cleValide: boolean;
+  tarifsDisponibles: number;
+  erreur: string | null;
 }
 
 export interface DonneesPaiementLocataire {

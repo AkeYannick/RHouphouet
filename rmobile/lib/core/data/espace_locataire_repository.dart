@@ -5,6 +5,8 @@ import 'package:rmobile/features/auth/model/user_model.dart';
 import 'package:rmobile/features/contrat/model/contrat_model.dart';
 import 'package:rmobile/features/historique/model/paiement_model.dart';
 import 'package:rmobile/features/messages/model/message_model.dart';
+import 'package:rmobile/features/paiement/model/moyen_paiement_saspay_model.dart';
+import 'package:rmobile/features/paiement/model/transaction_saspay_model.dart';
 
 /// Point d'entrée unique vers l'API de l'espace locataire.
 class EspaceLocataireRepository {
@@ -14,6 +16,7 @@ class EspaceLocataireRepository {
   final ApiClient _client;
 
   static const String _base = '/espace-locataire';
+  static const String _baseSaspay = '$_base/saspay';
 
   /// Demande l'envoi d'un code à 6 chiffres.
   /// Renvoie le code de démonstration lorsque le serveur le fournit.
@@ -115,6 +118,103 @@ class EspaceLocataireRepository {
     }
 
     return LoyerModel.fromJson(Map<String, dynamic>.from(reponse));
+  }
+
+  /// Réseaux mobile money disponibles pour le paiement en ligne (SasPay).
+  Future<List<MoyenPaiementSaspay>> moyensSaspay() async {
+    final reponse = await _authentifie(
+      () => _client.get('$_baseSaspay/moyens'),
+    );
+
+    if (reponse is! List) {
+      return const [];
+    }
+
+    return reponse
+        .whereType<Map>()
+        .map((json) => MoyenPaiementSaspay.fromJson(Map<String, dynamic>.from(json)))
+        .toList();
+  }
+
+  /// Initie un paiement en ligne pour un loyer. Le serveur vérifie le statut
+  /// réel auprès de SasPay : ne jamais considérer le paiement comme réussi
+  /// avant un statut `SUCCESS` renvoyé par [statutPaiementSaspay].
+  Future<TransactionSaspayModel> initierPaiementSaspay({
+    required String loyerId,
+    required int montant,
+    String? reseau,
+    String? flux,
+    String? otp,
+  }) async {
+    final reponse = await _authentifie(
+      () => _client.post(
+        '$_baseSaspay/paiements',
+        donnees: {
+          'loyerId': loyerId,
+          'montant': montant,
+          'reseau': ?reseau,
+          'flux': ?flux,
+          'otp': ?otp,
+        },
+      ),
+    );
+
+    return _transactionSaspay(reponse);
+  }
+
+  /// Statut d'un paiement en ligne, resynchronisé côté serveur avec SasPay.
+  Future<TransactionSaspayModel> statutPaiementSaspay(String id) async {
+    final reponse = await _authentifie(
+      () => _client.get('$_baseSaspay/paiements/$id'),
+    );
+
+    return _transactionSaspay(reponse);
+  }
+
+  Future<TransactionSaspayModel> confirmerOtpSaspay(
+    String id,
+    String otp,
+  ) async {
+    final reponse = await _authentifie(
+      () => _client.post(
+        '$_baseSaspay/paiements/$id/confirmer-otp',
+        donnees: {'otp': otp},
+      ),
+    );
+
+    return _transactionSaspay(reponse);
+  }
+
+  Future<TransactionSaspayModel> relancerPaiementSaspay(String id) async {
+    final reponse = await _authentifie(
+      () => _client.post(
+        '$_baseSaspay/paiements/$id/relancer',
+        donnees: const <String, dynamic>{},
+      ),
+    );
+
+    return _transactionSaspay(reponse);
+  }
+
+  Future<TransactionSaspayModel> annulerPaiementSaspay(String id) async {
+    final reponse = await _authentifie(
+      () => _client.post(
+        '$_baseSaspay/paiements/$id/annuler',
+        donnees: const <String, dynamic>{},
+      ),
+    );
+
+    return _transactionSaspay(reponse);
+  }
+
+  TransactionSaspayModel _transactionSaspay(dynamic reponse) {
+    if (reponse is! Map) {
+      throw const ApiException('Réponse inattendue du serveur.');
+    }
+
+    return TransactionSaspayModel.fromJson(
+      Map<String, dynamic>.from(reponse),
+    );
   }
 
   Future<ContratModel?> contrat() async {

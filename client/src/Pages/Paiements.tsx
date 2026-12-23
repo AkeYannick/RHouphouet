@@ -1,8 +1,10 @@
 import {
   Banknote,
   CircleAlert,
+  CreditCard,
   Plus,
   ReceiptText,
+  RefreshCw,
   Trash2,
   X,
 } from 'lucide-react';
@@ -22,15 +24,22 @@ import type {
   Loyer,
   ModePaiement,
   Paiement,
+  StatutSaspayConfiguration,
+  TransactionSaspay,
 } from '../types';
 import {
   dateDuJour,
   formaterDate,
+  formaterDateHeure,
   formaterMontant,
   formaterMois,
   moisActuel,
 } from '../utils/format';
-import { LIBELLES_MODE_PAIEMENT } from '../utils/libelles';
+import {
+  CLASSES_STATUT_SASPAY,
+  LIBELLES_MODE_PAIEMENT,
+  LIBELLES_STATUT_SASPAY,
+} from '../utils/libelles';
 
 interface FormulairePaiement {
   locataireId: string;
@@ -67,6 +76,26 @@ const Paiements = () => {
   const [erreurFormulaire, setErreurFormulaire] = useState<string | null>(null);
   const [enregistrement, setEnregistrement] = useState(false);
 
+  const [transactionsSaspay, setTransactionsSaspay] = useState<TransactionSaspay[]>([]);
+  const [statutSaspay, setStatutSaspay] = useState<StatutSaspayConfiguration | null>(null);
+  const [verificationSaspay, setVerificationSaspay] = useState<string | null>(null);
+  const [erreurSaspay, setErreurSaspay] = useState<string | null>(null);
+
+  const chargerSaspay = useCallback(async () => {
+    try {
+      const [statut, transactions] = await Promise.all([
+        api.saspay.statut(),
+        api.saspay.transactions(),
+      ]);
+      setStatutSaspay(statut);
+      setTransactionsSaspay(transactions);
+    } catch {
+      // Route indisponible (backend non déployé) : la section SasPay reste masquée
+      setStatutSaspay(null);
+      setTransactionsSaspay([]);
+    }
+  }, []);
+
   const charger = useCallback(async (silencieux = false) => {
     if (!silencieux) {
       setChargement(true);
@@ -89,7 +118,9 @@ const Paiements = () => {
         setChargement(false);
       }
     }
-  }, []);
+
+    await chargerSaspay();
+  }, [chargerSaspay]);
 
   useEffect(() => {
     void charger();
@@ -109,6 +140,22 @@ const Paiements = () => {
         return true;
       }),
     [paiements, moisFiltre, locataireFiltre],
+  );
+
+  const transactionsSaspayFiltrees = useMemo(
+    () =>
+      transactionsSaspay.filter((transaction) => {
+        if (moisFiltre && transaction.loyer?.mois !== moisFiltre) {
+          return false;
+        }
+
+        if (locataireFiltre && transaction.locataireId !== locataireFiltre) {
+          return false;
+        }
+
+        return true;
+      }),
+    [transactionsSaspay, moisFiltre, locataireFiltre],
   );
 
   const loyersPeriode = useMemo(
@@ -218,6 +265,25 @@ const Paiements = () => {
       setErreurFormulaire((probleme as Error).message);
     } finally {
       setEnregistrement(false);
+    }
+  };
+
+  const verifierTransaction = async (transaction: TransactionSaspay) => {
+    setVerificationSaspay(transaction.id);
+    setErreurSaspay(null);
+
+    try {
+      const resultat = await api.saspay.verifier(transaction.id);
+      afficherMessage(
+        resultat.statut === 'SUCCESS'
+          ? 'Paiement confirmé par SasPay et enregistré'
+          : 'Statut de la transaction mis à jour',
+      );
+      await charger(true);
+    } catch (probleme) {
+      setErreurSaspay((probleme as Error).message);
+    } finally {
+      setVerificationSaspay(null);
     }
   };
 
@@ -435,6 +501,220 @@ const Paiements = () => {
           </>
         )}
       </section>
+
+      {statutSaspay && (
+        <section className="card border border-base-300/70 bg-base-100 shadow-sm">
+          <div className="flex flex-col gap-3 border-b border-base-300/60 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+            <div className="flex items-center gap-3">
+              <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+                <CreditCard size={18} />
+              </span>
+              <div>
+                <h2 className="font-semibold">Paiements en ligne (SasPay)</h2>
+                <p className="text-xs text-base-content/55">
+                  Transactions initiées depuis l’application locataire ·{' '}
+                  {transactionsSaspayFiltrees.length} sur {transactionsSaspay.length}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {statutSaspay.mode && (
+                <span
+                  className={`badge badge-sm ${
+                    statutSaspay.mode === 'production' ? 'badge-success' : 'badge-warning'
+                  }`}
+                >
+                  {statutSaspay.mode === 'production' ? 'Production' : 'Test'}
+                </span>
+              )}
+              <span className="badge badge-sm badge-ghost">
+                {statutSaspay.pays} · {statutSaspay.devise}
+              </span>
+            </div>
+          </div>
+
+          {(!statutSaspay.configure ||
+            !statutSaspay.webhookConfigure ||
+            (statutSaspay.configure && !statutSaspay.cleValide)) && (
+            <div className="flex items-start gap-2 border-b border-base-300/60 bg-warning/10 px-4 py-3 text-xs text-base-content/75 sm:px-5">
+              <CircleAlert size={15} className="mt-0.5 shrink-0 text-warning" />
+              <div className="space-y-1">
+                {!statutSaspay.configure && (
+                  <p>
+                    Le paiement en ligne n’est pas configuré : renseignez{' '}
+                    <code className="font-mono">SASPAY_API_KEY</code> et{' '}
+                    <code className="font-mono">SASPAY_WEBHOOK_SECRET</code> côté serveur.
+                  </p>
+                )}
+                {statutSaspay.configure && !statutSaspay.webhookConfigure && (
+                  <p>
+                    Webhook non configuré : renseignez{' '}
+                    <code className="font-mono">SASPAY_WEBHOOK_SECRET</code> puis déclarez l’URL{' '}
+                    <code className="font-mono break-all">{statutSaspay.urlWebhook}</code> dans
+                    SasPay.
+                  </p>
+                )}
+                {statutSaspay.configure && !statutSaspay.cleValide && statutSaspay.erreur && (
+                  <p>Clé API refusée ou API injoignable : {statutSaspay.erreur}</p>
+                )}
+              </div>
+            </div>
+          )}
+
+          {erreurSaspay && (
+            <div className="border-b border-base-300/60 px-4 py-2 text-xs text-error sm:px-5">
+              {erreurSaspay}
+            </div>
+          )}
+
+          {transactionsSaspayFiltrees.length === 0 ? (
+            <p className="p-5 text-sm text-base-content/55">
+              Aucune transaction en ligne pour le moment.
+            </p>
+          ) : (
+            <>
+              <div className="hidden overflow-x-auto md:block">
+                <table className="table table-sm">
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th>Locataire</th>
+                      <th>Appartement</th>
+                      <th>Mois</th>
+                      <th>Montant</th>
+                      <th>Moyen</th>
+                      <th>Statut</th>
+                      <th>Référence</th>
+                      <th className="text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {transactionsSaspayFiltrees.map((transaction) => (
+                      <tr key={transaction.id} className="hover">
+                        <td className="whitespace-nowrap">
+                          {formaterDateHeure(transaction.creeLe)}
+                        </td>
+                        <td>{transaction.locataire?.nom ?? '—'}</td>
+                        <td>{transaction.locataire?.appartement?.numero ?? '—'}</td>
+                        <td className="whitespace-nowrap capitalize">
+                          {transaction.loyer ? formaterMois(transaction.loyer.mois) : '—'}
+                        </td>
+                        <td className="whitespace-nowrap font-semibold">
+                          {formaterMontant(transaction.montant)}
+                        </td>
+                        <td>
+                          {transaction.flux === 'SOFTPAY'
+                            ? (transaction.reseau ?? 'Mobile Money')
+                            : 'Checkout hébergé'}
+                        </td>
+                        <td>
+                          <span
+                            className={`badge badge-sm ${
+                              CLASSES_STATUT_SASPAY[transaction.statut]
+                            }`}
+                          >
+                            {LIBELLES_STATUT_SASPAY[transaction.statut]}
+                          </span>
+                        </td>
+                        <td className="whitespace-nowrap font-mono text-xs text-base-content/60">
+                          {transaction.reference ?? transaction.id.slice(0, 10)}
+                        </td>
+                        <td>
+                          <div className="flex justify-end">
+                            {transaction.statut === 'SUCCESS' ? (
+                              <span className="text-xs text-base-content/50">
+                                {transaction.livreLe
+                                  ? `Livré le ${formaterDate(transaction.livreLe)}`
+                                  : 'Livré'}
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => void verifierTransaction(transaction)}
+                                className="btn btn-ghost btn-xs gap-1"
+                                disabled={verificationSaspay === transaction.id}
+                              >
+                                <RefreshCw
+                                  size={13}
+                                  className={
+                                    verificationSaspay === transaction.id ? 'animate-spin' : ''
+                                  }
+                                />
+                                Vérifier
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="grid gap-3 p-4 md:hidden">
+                {transactionsSaspayFiltrees.map((transaction) => (
+                  <article
+                    key={transaction.id}
+                    className="rounded-xl border border-base-300/70 bg-base-100 p-4"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold">
+                          {transaction.locataire?.nom ?? '—'}
+                        </p>
+                        <p className="text-xs text-base-content/55">
+                          {transaction.locataire?.appartement?.numero ?? 'Sans appartement'} ·{' '}
+                          {transaction.loyer ? formaterMois(transaction.loyer.mois) : '—'} ·{' '}
+                          {transaction.flux === 'SOFTPAY'
+                            ? (transaction.reseau ?? 'Mobile Money')
+                            : 'Checkout hébergé'}
+                        </p>
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <p className="font-semibold">{formaterMontant(transaction.montant)}</p>
+                        <span
+                          className={`badge badge-sm ${
+                            CLASSES_STATUT_SASPAY[transaction.statut]
+                          }`}
+                        >
+                          {LIBELLES_STATUT_SASPAY[transaction.statut]}
+                        </span>
+                      </div>
+                    </div>
+
+                    {transaction.erreur && (
+                      <p className="mt-2 text-xs text-error">{transaction.erreur}</p>
+                    )}
+
+                    <div className="mt-3 flex items-center justify-between gap-2 border-t border-base-300/60 pt-2">
+                      <span className="text-xs text-base-content/50">
+                        {formaterDateHeure(transaction.creeLe)}
+                      </span>
+                      {transaction.statut !== 'SUCCESS' && (
+                        <button
+                          type="button"
+                          onClick={() => void verifierTransaction(transaction)}
+                          className="btn btn-ghost btn-xs gap-1"
+                          disabled={verificationSaspay === transaction.id}
+                        >
+                          <RefreshCw
+                            size={12}
+                            className={
+                              verificationSaspay === transaction.id ? 'animate-spin' : ''
+                            }
+                          />
+                          Vérifier
+                        </button>
+                      )}
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </>
+          )}
+        </section>
+      )}
 
       <Modale
         ouvert={modaleOuverte}

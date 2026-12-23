@@ -4,6 +4,7 @@ import type {
   StatutAppartement,
   StatutContrat,
   StatutLoyer,
+  StatutSaspay,
   TypeNotification,
 } from '../types';
 
@@ -66,4 +67,18 @@ export const CLASSES_STATUT_CONTRAT: Record<StatutContrat, string> = {
   ACTIF: 'badge-success',
   TERMINE: 'badge-ghost',
   RESILIE: 'badge-error',
+};
+
+export const LIBELLES_STATUT_SASPAY: Record<StatutSaspay, string> = {
+  EN_ATTENTE: 'En attente',
+  SUCCESS: 'Réussi',
+  ECHEC: 'Échoué',
+  ANNULE: 'Annulé',
+};
+
+export const CLASSES_STATUT_SASPAY: Record<StatutSaspay, string> = {
+  EN_ATTENTE: 'badge-info',
+  SUCCESS: 'badge-success',
+  ECHEC: 'badge-error',
+  ANNULE: 'badge-ghost',
 };

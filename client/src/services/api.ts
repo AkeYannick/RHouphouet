@@ -22,7 +22,10 @@ import type {
   ResultatGenerationLoyers,
   StatutContrat,
   StatutLoyer,
+  StatutSaspay,
+  StatutSaspayConfiguration,
   TableauDeBord,
+  TransactionSaspay,
 } from '../types';
 import { effacerSession, lireJeton } from './session';
 
@@ -305,6 +308,14 @@ export const api = {
     supprimer: (id: string) =>
       requete<{ message: string }>(`/contrats/${id}`, { method: 'DELETE' }),
     pdf: (id: string) => requeteBinaire(`/contrats/${id}/pdf`),
+  },
+
+  saspay: {
+    statut: () => requete<StatutSaspayConfiguration>('/saspay/statut'),
+    transactions: (filtres: { statut?: StatutSaspay; locataireId?: string } = {}) =>
+      requete<TransactionSaspay[]>(construireAdresse('/saspay/transactions', filtres)),
+    verifier: (id: string) =>
+      requete<TransactionSaspay>(`/saspay/transactions/${id}/verifier`, { method: 'POST' }),
   },
 
   notifications: {
