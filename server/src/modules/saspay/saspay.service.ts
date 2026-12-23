@@ -808,7 +808,10 @@ export class SaspayService {
     entetes: Record<string, string | string[] | undefined>,
   ) {
     if (!this.webhookSecret) {
-      throw new ServiceUnavailableException('Webhook SasPay non configuré.');
+      this.logger.warn(
+        'Webhook SasPay reçu mais SASPAY_WEBHOOK_SECRET est absent : vérification impossible, événement ignoré.',
+      );
+      return { recu: true, nonConfigure: true };
     }
 
     const horodatage = enteteWebhook(entetes, 'x-webhook-timestamp').trim();
