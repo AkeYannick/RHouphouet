@@ -1,28 +1,21 @@
 import {
-  BadRequestException,
-  HttpException,
-  HttpStatus,
+  ConflictException,
   Injectable,
   NotFoundException,
   OnModuleDestroy,
   OnModuleInit,
   UnauthorizedException,
 } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import { randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
+import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 
-const DUREE_CODE = 5 * 60 * 1000; // validité d'un code : 5 minutes
 const DUREE_SESSION = 7 * 24 * 60 * 60 * 1000; // validité d'une session : 7 jours
-const DELAI_RENVOI = 30 * 1000; // délai minimum entre deux demandes de code
-const INTERVALLE_NETTOYAGE = 10 * 60 * 1000; // purge des entrées expirées
-const MAX_TENTATIVES = 5;
+const INTERVALLE_NETTOYAGE = 10 * 60 * 1000; // purge des sessions expirées
 
-interface CodeOtp {
-  code: string;
-  expireLe: number;
-  tentatives: number;
-}
+const SCRYPT_N = 16384;
+const SCRYPT_R = 8;
+const SCRYPT_P = 1;
+const LONGUEUR_CLE = 64;
 
 interface SessionLocataire {
   locataireId: string;
@@ -42,34 +35,45 @@ export function normaliserTelephone(valeur: string): string {
   return `+${digits}`;
 }
 
-/** Comparaison de deux chaînes à temps constant (évite les attaques par chronométrage) */
-function memeValeur(a: string, b: string): boolean {
-  const bufA = Buffer.from(a);
-  const bufB = Buffer.from(b);
-  return bufA.length === bufB.length && timingSafeEqual(bufA, bufB);
+/** Hache un mot de passe avec scrypt et un sel aléatoire : `scrypt$N$r$p$sel$hash`. */
+export function hacherMotDePasse(motDePasse: string): string {
+  const sel = randomBytes(16).toString('hex');
+  const hash = scryptSync(motDePasse, sel, LONGUEUR_CLE, {
+    N: SCRYPT_N,
+    r: SCRYPT_R,
+    p: SCRYPT_P,
+  }).toString('hex');
+
+  return `scrypt$${SCRYPT_N}$${SCRYPT_R}$${SCRYPT_P}$${sel}$${hash}`;
+}
+
+function verifierMotDePasse(motDePasse: string, stocke: string): boolean {
+  const [algorithme, n, r, p, sel, hash] = stocke.split('$');
+
+  if (algorithme !== 'scrypt' || !n || !r || !p || !sel || !hash) {
+    return false;
+  }
+
+  try {
+    const attendu = Buffer.from(hash, 'hex');
+    const calcule = scryptSync(motDePasse, sel, attendu.length, {
+      N: Number(n),
+      r: Number(r),
+      p: Number(p),
+    });
+
+    return attendu.length === calcule.length && timingSafeEqual(attendu, calcule);
+  } catch {
+    return false;
+  }
 }
 
 @Injectable()
 export class LocataireSessionsService implements OnModuleInit, OnModuleDestroy {
-  private readonly codes = new Map<string, CodeOtp>();
   private readonly sessions = new Map<string, SessionLocataire>();
-  private readonly dernierEnvoi = new Map<string, number>();
-
-  /** Désactivé par défaut : il faut écrire EXPOSE_OTP=true dans le .env pour l'activer */
-  private readonly exposerCode: boolean;
   private nettoyage?: NodeJS.Timeout;
 
-  constructor(
-    private readonly prisma: PrismaService,
-    private readonly configuration: ConfigService,
-  ) {
-    this.exposerCode = this.configuration.get<string>('EXPOSE_OTP') === 'true';
-
-    // Garde-fou : exposer le code permettrait de se connecter sans posséder le téléphone
-    if (this.exposerCode && this.configuration.get<string>('NODE_ENV') === 'production') {
-      throw new Error('EXPOSE_OTP doit être désactivé en production.');
-    }
-  }
+  constructor(private readonly prisma: PrismaService) {}
 
   onModuleInit() {
     this.nettoyage = setInterval(() => this.purger(), INTERVALLE_NETTOYAGE);
@@ -80,18 +84,12 @@ export class LocataireSessionsService implements OnModuleInit, OnModuleDestroy {
     if (this.nettoyage) clearInterval(this.nettoyage);
   }
 
-  /** Supprime les codes, sessions et délais expirés pour ne pas saturer la mémoire */
+  /** Supprime les sessions expirées pour ne pas saturer la mémoire */
   private purger() {
     const maintenant = Date.now();
 
-    for (const [cle, entree] of this.codes) {
-      if (entree.expireLe <= maintenant) this.codes.delete(cle);
-    }
     for (const [jeton, session] of this.sessions) {
       if (session.expireLe <= maintenant) this.sessions.delete(jeton);
-    }
-    for (const [cle, date] of this.dernierEnvoi) {
-      if (maintenant - date >= DELAI_RENVOI) this.dernierEnvoi.delete(cle);
     }
   }
 
@@ -113,7 +111,8 @@ export class LocataireSessionsService implements OnModuleInit, OnModuleDestroy {
     );
   }
 
-  async demanderCode(telephone: string) {
+  /** Vérifie que le numéro est associé à un logement et indique si un mot de passe existe déjà. */
+  async verifierTelephone(telephone: string) {
     const locataire = await this.trouverLocataire(telephone);
 
     if (!locataire) {
@@ -122,66 +121,63 @@ export class LocataireSessionsService implements OnModuleInit, OnModuleDestroy {
       );
     }
 
-    const cle = normaliserTelephone(telephone);
-
-    // Limite les demandes répétées (et les futurs coûts de SMS)
-    const dernier = this.dernierEnvoi.get(cle) ?? 0;
-    if (Date.now() - dernier < DELAI_RENVOI) {
-      throw new HttpException(
-        'Veuillez patienter avant de demander un nouveau code.',
-        HttpStatus.TOO_MANY_REQUESTS,
-      );
-    }
-    this.dernierEnvoi.set(cle, Date.now());
-
-    const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
-    const expireLe = Date.now() + DUREE_CODE;
-
-    this.codes.set(cle, { code, expireLe, tentatives: 0 });
-
-    // Le code n'apparaît dans les logs que si l'exposition est activée (développement)
-    if (this.exposerCode) {
-      console.log(`[espace-locataire] Code de connexion pour ${cle} : ${code}`);
-    }
-
-    // TODO : envoyer le SMS ici quand le fournisseur sera branché
-
     return {
-      message: 'Un code à 6 chiffres vous a été envoyé par SMS.',
-      expireLe: new Date(expireLe).toISOString(),
-      ...(this.exposerCode ? { codeDemo: code } : {}),
+      existe: true,
+      motDePasseDefini: Boolean(locataire.motDePasseHash),
     };
   }
 
-  async verifierCode(telephone: string, code: string) {
-    const cle = normaliserTelephone(telephone);
-    const entree = this.codes.get(cle);
-
-    if (!entree || entree.expireLe <= Date.now()) {
-      this.codes.delete(cle);
-      throw new BadRequestException('Code expiré. Demandez un nouveau code.');
-    }
-
-    if (entree.tentatives >= MAX_TENTATIVES) {
-      this.codes.delete(cle);
-      throw new BadRequestException('Trop de tentatives. Demandez un nouveau code.');
-    }
-
-    if (!memeValeur(entree.code, code)) {
-      entree.tentatives += 1;
-      throw new UnauthorizedException('Code incorrect. Veuillez réessayer.');
-    }
-
-    // Une seule requête : le locataire avec son appartement
-    const locataire = await this.trouverLocataire(telephone, true);
+  /** Première connexion : définit le mot de passe du locataire puis ouvre sa session. */
+  async inscrire(telephone: string, motDePasse: string) {
+    const locataire = await this.trouverLocataire(telephone);
 
     if (!locataire) {
-      throw new NotFoundException('Locataire introuvable');
+      throw new NotFoundException(
+        "Ce numéro n'est associé à aucun logement. Contactez votre bailleur.",
+      );
     }
 
-    this.codes.delete(cle); // usage unique
-    this.dernierEnvoi.delete(cle);
+    if (locataire.motDePasseHash) {
+      throw new ConflictException(
+        'Un mot de passe est déjà défini pour ce numéro. Connectez-vous.',
+      );
+    }
 
+    const resultat = await this.prisma.locataire.updateMany({
+      where: { id: locataire.id, motDePasseHash: null },
+      data: { motDePasseHash: hacherMotDePasse(motDePasse) },
+    });
+
+    if (resultat.count === 0) {
+      throw new ConflictException(
+        'Un mot de passe est déjà défini pour ce numéro. Connectez-vous.',
+      );
+    }
+
+    const complet = await this.prisma.locataire.findUniqueOrThrow({
+      where: { id: locataire.id },
+      include: { appartement: true },
+    });
+
+    return this.ouvrirSession(complet);
+  }
+
+  /** Connexion par numéro et mot de passe. */
+  async connecter(telephone: string, motDePasse: string) {
+    const locataire = await this.trouverLocataire(telephone, true);
+
+    if (
+      !locataire ||
+      !locataire.motDePasseHash ||
+      !verifierMotDePasse(motDePasse, locataire.motDePasseHash)
+    ) {
+      throw new UnauthorizedException('Numéro ou mot de passe incorrect.');
+    }
+
+    return this.ouvrirSession(locataire);
+  }
+
+  private ouvrirSession<T extends { id: string }>(locataire: T) {
     const jeton = randomBytes(32).toString('hex');
     const expireLe = Date.now() + DUREE_SESSION;
     this.sessions.set(jeton, { locataireId: locataire.id, expireLe });

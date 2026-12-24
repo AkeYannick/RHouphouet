@@ -255,7 +255,6 @@ export interface TransactionSaspay {
 export interface StatutSaspayConfiguration {
   configure: boolean;
   webhookConfigure: boolean;
-  mode: 'production' | 'test' | null;
   cleAffichee: string | null;
   urlWebhook: string;
   pays: string;

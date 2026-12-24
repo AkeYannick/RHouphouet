@@ -192,8 +192,7 @@ export class SaspayService {
   statutConfiguration() {
     return {
       configure: Boolean(this.apiKey),
-      webhookConfigure: Boolean(this.apiKey && this.webhookSecret),
-      mode: this.apiKey ? (this.apiKey.startsWith('sk_live_') ? 'production' : 'test') : null,
+      webhookConfigure: Boolean(this.webhookSecret),
       cleAffichee: this.apiKey ? `…${this.apiKey.slice(-4)}` : null,
       urlWebhook: `${this.appUrl}/api/saspay/webhook`,
       pays: this.pays,

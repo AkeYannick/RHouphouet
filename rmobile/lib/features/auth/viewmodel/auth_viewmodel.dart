@@ -12,19 +12,17 @@ class AuthViewModel extends ChangeNotifier {
   final EspaceLocataireRepository _repository;
 
   final TextEditingController phoneController = TextEditingController();
-  final TextEditingController otpController = TextEditingController();
+  final TextEditingController motDePasseController = TextEditingController();
+  final TextEditingController confirmationController = TextEditingController();
 
   bool _isLoading = false;
   String? _errorMessage;
-  String? _codeDemo;
+  bool _motDePasseDefini = false;
   LocataireModel? _locataire;
 
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
-
-  /// Code renvoyé par le serveur prototype (aucun fournisseur SMS branché).
-  String? get codeDemo => _codeDemo;
-
+  bool get motDePasseDefini => _motDePasseDefini;
   LocataireModel? get locataire => _locataire;
 
   /// Numéro saisi, sans espaces ni indicatif.
@@ -50,13 +48,13 @@ class AuthViewModel extends ChangeNotifier {
     }
   }
 
-  /// Étape 1 : vérifie le numéro auprès du serveur et demande le code.
-  Future<bool> envoyerCodeOtp() async {
+  /// Étape 1 : vérifie que le numéro est associé à un logement.
+  /// Positionne [motDePasseDefini] pour savoir s'il faut créer ou saisir le mot de passe.
+  Future<bool> verifierTelephone() async {
     clearError();
-    _codeDemo = null;
 
     if (telephoneSaisi.length < 10) {
-      _errorMessage = "Veuillez entrer un numéro valide à 10 chiffres.";
+      _errorMessage = 'Veuillez entrer un numéro valide à 10 chiffres.';
       notifyListeners();
       return false;
     }
@@ -65,14 +63,14 @@ class AuthViewModel extends ChangeNotifier {
     notifyListeners();
 
     try {
-      _codeDemo = await _repository.demanderCode(telephoneSaisi);
+      _motDePasseDefini = await _repository.verifierTelephone(telephoneSaisi);
       return true;
     } on ApiException catch (erreur) {
       _errorMessage = erreur.message;
       return false;
     } catch (_) {
       _errorMessage =
-          "Impossible de joindre le service. Vérifiez l'adresse du serveur et votre connexion.";
+          'Impossible de joindre le service. Vérifiez votre connexion et réessayez.';
       return false;
     } finally {
       _isLoading = false;
@@ -80,13 +78,20 @@ class AuthViewModel extends ChangeNotifier {
     }
   }
 
-  /// Étape 2 : vérifie les 6 chiffres et enregistre la session.
-  Future<bool> verifierCodeOtp() async {
+  /// Première connexion : crée le mot de passe puis ouvre la session.
+  Future<bool> definirMotDePasse() async {
     clearError();
-    final code = otpController.text.trim();
+    final motDePasse = motDePasseController.text;
 
-    if (!RegExp(r'^\d{6}$').hasMatch(code)) {
-      _errorMessage = "Veuillez saisir les 6 chiffres reçus par SMS.";
+    if (motDePasse.length < 8) {
+      _errorMessage =
+          'Le mot de passe doit contenir au moins 8 caractères.';
+      notifyListeners();
+      return false;
+    }
+
+    if (motDePasse != confirmationController.text) {
+      _errorMessage = 'Les deux mots de passe ne correspondent pas.';
       notifyListeners();
       return false;
     }
@@ -95,21 +100,18 @@ class AuthViewModel extends ChangeNotifier {
     notifyListeners();
 
     try {
-      _locataire = await _repository.verifierCode(
+      _locataire = await _repository.definirMotDePasse(
         telephone: telephoneSaisi,
-        code: code,
+        motDePasse: motDePasse,
       );
-
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool('est_connecte', true);
-      await prefs.setString('locataire_phone', telephoneSaisi);
-
+      await _memoriserConnexion();
       return true;
     } on ApiException catch (erreur) {
       _errorMessage = erreur.message;
       return false;
     } catch (_) {
-      _errorMessage = "Code incorrect ou expiré. Veuillez réessayer.";
+      _errorMessage =
+          "Impossible de créer le mot de passe. Vérifiez votre connexion et réessayez.";
       return false;
     } finally {
       _isLoading = false;
@@ -117,9 +119,44 @@ class AuthViewModel extends ChangeNotifier {
     }
   }
 
-  void resetOtpFields() {
-    otpController.clear();
+  /// Connexion avec le mot de passe déjà défini.
+  Future<bool> connecter() async {
     clearError();
+    final motDePasse = motDePasseController.text;
+
+    if (motDePasse.isEmpty) {
+      _errorMessage = 'Saisissez votre mot de passe.';
+      notifyListeners();
+      return false;
+    }
+
+    _isLoading = true;
+    notifyListeners();
+
+    try {
+      _locataire = await _repository.connecter(
+        telephone: telephoneSaisi,
+        motDePasse: motDePasse,
+      );
+      await _memoriserConnexion();
+      return true;
+    } on ApiException catch (erreur) {
+      _errorMessage = erreur.message;
+      return false;
+    } catch (_) {
+      _errorMessage =
+          'Connexion impossible. Vérifiez votre connexion et réessayez.';
+      return false;
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> _memoriserConnexion() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('est_connecte', true);
+    await prefs.setString('locataire_phone', telephoneSaisi);
   }
 
   /// Indique si l'appareil peut protéger la session par biométrie.
@@ -134,7 +171,8 @@ class AuthViewModel extends ChangeNotifier {
   @override
   void dispose() {
     phoneController.dispose();
-    otpController.dispose();
+    motDePasseController.dispose();
+    confirmationController.dispose();
     super.dispose();
   }
 }

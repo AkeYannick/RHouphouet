@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:rmobile/core/themes/app_colors.dart';
-import 'package:rmobile/features/auth/view/otp_screen.dart';
+import 'package:rmobile/features/auth/view/mot_de_passe_screen.dart';
 import 'package:rmobile/features/auth/viewmodel/auth_viewmodel.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -22,11 +22,11 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<void> _onContinuer() async {
     FocusScope.of(context).unfocus();
-    final succes = await _viewModel.envoyerCodeOtp();
+    final succes = await _viewModel.verifierTelephone();
     if (succes && mounted) {
       Navigator.of(context).push(
         MaterialPageRoute(
-          builder: (context) => OtpScreen(viewModel: _viewModel),
+          builder: (context) => MotDePasseScreen(viewModel: _viewModel),
         ),
       );
     }
@@ -83,7 +83,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
                           // Sous-titre
                           Text(
-                            "Entrez votre numéro de téléphone pour recevoir votre code de connexion.",
+                            "Entrez votre numéro de téléphone pour accéder à votre espace.",
                             style: TextStyle(
                               color: Colors.grey.shade600,
                               fontSize: 15,
@@ -185,7 +185,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
                           const SizedBox(height: 24),
 
-                          // Bouton principal "Recevoir mon code →"
+                          // Bouton principal "Continuer →"
                           SizedBox(
                             width: double.infinity,
                             height: 54,
@@ -214,7 +214,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                       ),
                                     )
                                   : const Text(
-                                      "Recevoir mon code",
+                                      "Continuer",
                                       style: TextStyle(
                                         fontSize: 16,
                                         fontWeight: FontWeight.w600,
@@ -225,79 +225,84 @@ class _LoginScreenState extends State<LoginScreen> {
 
                           const SizedBox(height: 16),
 
-                          // Mention Code unique envoyé par SMS
+                          // Mention numéro vérifié
                           Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                            Icon(Icons.verified_user_outlined, size: 16, color: Colors.grey.shade500,),
-                            const SizedBox(width: 6),
-                            Text("Code unique envoyé par SMS",
-                            style: TextStyle(
-                            color: Colors.grey.shade500,
-                            fontSize: 13,
-                            ),
-                            ),
+                              Icon(
+                                Icons.verified_user_outlined,
+                                size: 16,
+                                color: Colors.grey.shade500,
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                "Numéro vérifié auprès de votre bailleur",
+                                style: TextStyle(
+                                  color: Colors.grey.shade500,
+                                  fontSize: 13,
+                                ),
+                              ),
                             ],
-                            ),
-                            // Pied de page : Besoin d'aide ? Contactez-nous
-                            Center(
+                          ),
+                          // Pied de page : Besoin d'aide ? Contactez-nous
+                          Center(
                             child: GestureDetector(
-                            onTap: () {
-                              // TODO: Action support / WhatsApp bailleur
+                              onTap: () {
+                                // TODO: Action support / WhatsApp bailleur
                               },
                               child: RichText(
-                              text: TextSpan(
-                              style: TextStyle(
-                              color: Colors.grey.shade600,
-                              fontSize: 14,
+                                text: TextSpan(
+                                  style: TextStyle(
+                                    color: Colors.grey.shade600,
+                                    fontSize: 14,
+                                  ),
+                                  children: [
+                                    const TextSpan(text: "Besoin d'aide ? "),
+                                    TextSpan(
+                                      text: "Contactez-nous",
+                                      style: TextStyle(
+                                        color: AppColors.bleuBouton,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
-                              children: [
-                              const TextSpan(text: "Besoin d'aide ? "),
-                              TextSpan(
-                              text: "Contactez-nous",
-                              style: TextStyle(
-                              color: AppColors.bleuBouton,
-                              fontWeight: FontWeight.w700,
                             ),
                           ),
                         ],
                       ),
                     ),
                   ),
-                              ),
-                              ],
-                              ),
-                              ),
-                              ),
-                              );
-                              },
-                              ),
-                              ),
-                              );
-                              },
-                              );
-                              }
-                              }
-                              /// Formate automatiquement le numéro par paires (ex: 07 07 07 07 07)
-                              class _PhoneSpacingFormatter extends TextInputFormatter {
-                              @override
-                              TextEditingValue formatEditUpdate(
-                              TextEditingValue oldValue,
-                              TextEditingValue newValue,
-                              ) {
-                              final digits = newValue.text.replaceAll(' ', '');
-                              final buffer = StringBuffer();
-                              for (int i = 0; i < digits.length; i++) {
-                              buffer.write(digits[i]);
-                              if ((i + 1) % 2 == 0 && i + 1 != digits.length) {
-                              buffer.write(' ');
-                              }
-                              }
-                              final formatted = buffer.toString();
-                              return TextEditingValue(
-                              text: formatted,
-                              selection: TextSelection.collapsed(offset: formatted.length),
-                              );
-                              }
-                              }
+                );
+              },
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
 
+/// Formate automatiquement le numéro par paires (ex: 07 07 07 07 07)
+class _PhoneSpacingFormatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    final digits = newValue.text.replaceAll(' ', '');
+    final buffer = StringBuffer();
+    for (int i = 0; i < digits.length; i++) {
+      buffer.write(digits[i]);
+      if ((i + 1) % 2 == 0 && i + 1 != digits.length) {
+        buffer.write(' ');
+      }
+    }
+    final formatted = buffer.toString();
+    return TextEditingValue(
+      text: formatted,
+      selection: TextSelection.collapsed(offset: formatted.length),
+    );
+  }
+}

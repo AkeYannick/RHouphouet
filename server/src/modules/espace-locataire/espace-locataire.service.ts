@@ -5,7 +5,6 @@ import { MessagesService } from '../messages/messages.service';
 import { PaiementsService } from '../paiements/paiements.service';
 import {
   MessageLocataireDto,
-  PaiementLocataireDto,
 } from './dto/espace-locataire.dto';
 
 @Injectable()
@@ -58,19 +57,6 @@ export class EspaceLocataireService {
 
   contratActifPdf(locataireId: string) {
     return this.contrats.pdfActif(locataireId);
-  }
-
-  enregistrerPaiement(locataireId: string, donnees: PaiementLocataireDto) {
-    return this.paiements.enregistrer(
-      {
-        locataireId,
-        mois: donnees.mois,
-        montant: donnees.montant,
-        modePaiement: donnees.modePaiement,
-        note: donnees.note,
-      },
-      "Paiement déclaré depuis l'application locataire",
-    );
   }
 
   async listerMessages(locataireId: string) {

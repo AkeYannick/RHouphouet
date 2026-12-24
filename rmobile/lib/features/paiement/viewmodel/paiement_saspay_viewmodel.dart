@@ -7,16 +7,12 @@ import 'package:rmobile/features/accueil/model/loyer_model.dart';
 import 'package:rmobile/features/paiement/model/moyen_paiement_saspay_model.dart';
 import 'package:rmobile/features/paiement/model/transaction_saspay_model.dart';
 
-/// Onglet actif de la feuille de paiement.
-enum ModePaiementSheet { enLigne, declaration }
-
 /// Résultat d'une étape du paiement en ligne SasPay.
 enum ResultatPaiementSaspay { enAttente, reussi, echoue, annule }
 
-/// Formulaire de paiement d'un loyer : paiement en ligne SasPay ou
-/// déclaration manuelle d'un versement.
-class DeclarationPaiementViewModel extends ChangeNotifier {
-  DeclarationPaiementViewModel({
+/// Paiement en ligne d'un loyer via l'agrégateur SasPay.
+class PaiementSaspayViewModel extends ChangeNotifier {
+  PaiementSaspayViewModel({
     required LoyerModel loyer,
     EspaceLocataireRepository? repository,
   }) : _loyer = loyer,
@@ -28,85 +24,62 @@ class DeclarationPaiementViewModel extends ChangeNotifier {
   final LoyerModel _loyer;
   final EspaceLocataireRepository _repository;
 
-  static const List<String> modes = [
-    'MOBILE_MONEY',
-    'ESPECES',
-    'VIREMENT',
-    'CARTE',
-  ];
-
   late final TextEditingController montantController;
-  final TextEditingController noteController = TextEditingController();
   final TextEditingController otpController = TextEditingController();
   final TextEditingController otpConfirmationController = TextEditingController();
 
-  String _modePaiement = 'MOBILE_MONEY';
   bool _isLoading = false;
   String? _errorMessage;
 
   bool _chargementMoyens = true;
+  String? _erreurMoyens;
   List<MoyenPaiementSaspay> _moyens = const [];
   MoyenPaiementSaspay? _moyenSelectionne;
-  ModePaiementSheet _mode = ModePaiementSheet.declaration;
-  bool _choixModeManuel = false;
   TransactionSaspayModel? _transaction;
   bool _succesSignale = false;
   bool _suiviAutoEpuise = false;
 
   LoyerModel get loyer => _loyer;
-  String get modePaiement => _modePaiement;
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
 
   bool get chargementMoyens => _chargementMoyens;
+  String? get erreurMoyens => _erreurMoyens;
   List<MoyenPaiementSaspay> get moyens => _moyens;
   MoyenPaiementSaspay? get moyenSelectionne => _moyenSelectionne;
-  ModePaiementSheet get mode => _mode;
   TransactionSaspayModel? get transaction => _transaction;
-  bool get enLigneDisponible => _moyens.isNotEmpty;
   bool get suiviAutoEpuise => _suiviAutoEpuise;
 
-  /// Charge les réseaux mobile money proposés par SasPay. En cas d'erreur
-  /// (service non configuré ou indisponible), seul le mode déclaration reste
-  /// accessible.
+  /// Charge les moyens de paiement proposés par l'agrégateur.
   Future<void> chargerMoyens() async {
+    _chargementMoyens = true;
+    _erreurMoyens = null;
+    notifyListeners();
+
     try {
-      final moyens = await _repository.moyensSaspay();
-      _moyens = moyens;
-      _moyenSelectionne = moyens.isNotEmpty ? moyens.first : null;
-      if (moyens.isNotEmpty && !_choixModeManuel) {
-        _mode = ModePaiementSheet.enLigne;
+      _moyens = await _repository.moyensSaspay();
+      if (_moyenSelectionne != null &&
+          !_moyens.any(
+            (m) => m.reseauCode == _moyenSelectionne!.reseauCode,
+          )) {
+        _moyenSelectionne = null;
       }
-    } on ApiException {
-      _moyens = const [];
-      _moyenSelectionne = null;
+    } on ApiException catch (erreur) {
+      _erreurMoyens = erreur.message;
     } catch (_) {
-      _moyens = const [];
-      _moyenSelectionne = null;
+      _erreurMoyens =
+          'Impossible de charger les moyens de paiement. Réessayez.';
     } finally {
       _chargementMoyens = false;
       notifyListeners();
     }
   }
 
-  void changerModeSheet(ModePaiementSheet mode) {
-    if (_mode == mode || _isLoading || _transaction != null) return;
-    _mode = mode;
-    _choixModeManuel = true;
-    _errorMessage = null;
-    notifyListeners();
-  }
-
   void choisirMoyen(MoyenPaiementSaspay moyen) {
     if (_moyenSelectionne?.reseauCode == moyen.reseauCode) return;
     _moyenSelectionne = moyen;
     _errorMessage = null;
-    notifyListeners();
-  }
-
-  void changerMode(String mode) {
-    if (_modePaiement == mode) return;
-    _modePaiement = mode;
+    otpController.clear();
     notifyListeners();
   }
 
@@ -169,9 +142,9 @@ class DeclarationPaiementViewModel extends ChangeNotifier {
     SignauxApp.paiements.value++;
   }
 
-  /// Initie le paiement en ligne pour le loyer. Le paiement n'est considéré
-  /// comme réussi qu'au retour de [ResultatPaiementSaspay.reussi] (statut
-  /// `SUCCESS` vérifié par le serveur auprès de SasPay).
+  /// Initie le paiement pour le loyer via le moyen choisi. Le paiement n'est
+  /// considéré comme réussi qu'au retour de [ResultatPaiementSaspay.reussi]
+  /// (statut `SUCCESS` vérifié par le serveur auprès de SasPay).
   Future<ResultatPaiementSaspay?> payerEnLigne() async {
     if (_isLoading) return null;
 
@@ -183,28 +156,31 @@ class DeclarationPaiementViewModel extends ChangeNotifier {
     final montant = _lireMontant()!;
 
     final moyen = _moyenSelectionne;
-    if (moyen != null) {
-      if (moyen.montantMin != null && montant < moyen.montantMin!) {
-        signalerErreur(
-          'Le montant minimum pour ${moyen.reseauNom} est de '
-          '${formaterMontant(moyen.montantMin!)}.',
-        );
-        return null;
-      }
-      if (moyen.montantMax != null && montant > moyen.montantMax!) {
-        signalerErreur(
-          'Le montant maximum pour ${moyen.reseauNom} est de '
-          '${formaterMontant(moyen.montantMax!)}.',
-        );
-        return null;
-      }
-      if (moyen.otpRequis && otpController.text.trim().isEmpty) {
-        signalerErreur(
-          moyen.otpInstructions ??
-              'Saisissez le code OTP exigé par ${moyen.reseauNom}.',
-        );
-        return null;
-      }
+    if (moyen == null) {
+      signalerErreur('Choisissez un moyen de paiement.');
+      return null;
+    }
+
+    if (moyen.montantMin != null && montant < moyen.montantMin!) {
+      signalerErreur(
+        'Le montant minimum pour ${moyen.reseauNom} est de '
+        '${formaterMontant(moyen.montantMin!)}.',
+      );
+      return null;
+    }
+    if (moyen.montantMax != null && montant > moyen.montantMax!) {
+      signalerErreur(
+        'Le montant maximum pour ${moyen.reseauNom} est de '
+        '${formaterMontant(moyen.montantMax!)}.',
+      );
+      return null;
+    }
+    if (moyen.otpRequis && otpController.text.trim().isEmpty) {
+      signalerErreur(
+        moyen.otpInstructions ??
+            'Saisissez le code OTP exigé par ${moyen.reseauNom}.',
+      );
+      return null;
     }
 
     _isLoading = true;
@@ -215,9 +191,9 @@ class DeclarationPaiementViewModel extends ChangeNotifier {
       final transaction = await _repository.initierPaiementSaspay(
         loyerId: _loyer.id,
         montant: montant,
-        reseau: moyen?.reseauCode,
-        flux: moyen != null ? 'SOFTPAY' : null,
-        otp: moyen?.otpRequis == true ? otpController.text.trim() : null,
+        reseau: moyen.reseauCode,
+        flux: 'SOFTPAY',
+        otp: moyen.otpRequis ? otpController.text.trim() : null,
       );
 
       _transaction = transaction;
@@ -393,56 +369,9 @@ class DeclarationPaiementViewModel extends ChangeNotifier {
     }
   }
 
-  /// Déclaration manuelle d'un versement (mode historique).
-  Future<bool> enregistrer() async {
-    clearError();
-
-    final montant = int.tryParse(
-      montantController.text.replaceAll(RegExp(r'\D'), ''),
-    );
-
-    if (montant == null || montant < 1) {
-      _errorMessage = 'Saisissez un montant supérieur à 0.';
-      notifyListeners();
-      return false;
-    }
-
-    if (montant > _loyer.reste) {
-      _errorMessage =
-          'Le montant dépasse le reste à payer (${formaterMontant(_loyer.reste)}).';
-      notifyListeners();
-      return false;
-    }
-
-    _isLoading = true;
-    notifyListeners();
-
-    try {
-      await _repository.payer(
-        mois: _loyer.mois,
-        montant: montant,
-        modePaiement: _modePaiement,
-        note: noteController.text,
-      );
-
-      SignauxApp.paiements.value++;
-      return true;
-    } on ApiException catch (erreur) {
-      _errorMessage = erreur.message;
-      return false;
-    } catch (_) {
-      _errorMessage = "Le paiement n'a pas pu être enregistré. Réessayez.";
-      return false;
-    } finally {
-      _isLoading = false;
-      notifyListeners();
-    }
-  }
-
   @override
   void dispose() {
     montantController.dispose();
-    noteController.dispose();
     otpController.dispose();
     otpConfirmationController.dispose();
     super.dispose();

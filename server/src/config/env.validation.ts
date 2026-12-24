@@ -37,15 +37,9 @@ class VariablesEnvironnement {
   CLIENT_URL?: string;
 
   @IsOptional()
-  @Matches(/^(true|false)$/i, {
-    message: "EXPOSE_OTP doit valoir 'true' ou 'false'",
-  })
-  EXPOSE_OTP?: string;
-
-  @IsOptional()
   @IsString({ message: 'SASPAY_API_KEY doit être une chaîne' })
-  @Matches(/^sk_(test|live)_/, {
-    message: 'SASPAY_API_KEY doit commencer par sk_test_ ou sk_live_',
+  @Matches(/^sk_live_/, {
+    message: 'SASPAY_API_KEY doit être une clé de production (sk_live_)',
   })
   SASPAY_API_KEY?: string;
 
@@ -58,12 +52,6 @@ class VariablesEnvironnement {
     message: 'APP_URL doit être une URL http(s) sans / final',
   })
   APP_URL?: string;
-
-  @IsOptional()
-  @Matches(/^https?:\/\/[^\s]+$/i, {
-    message: 'SASPAY_BASE_URL doit être une URL http(s)',
-  })
-  SASPAY_BASE_URL?: string;
 
   @IsOptional()
   @Matches(/^[A-Za-z]{2}$/, { message: 'SASPAY_PAYS doit être un code ISO2 (ex. CI)' })

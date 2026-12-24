@@ -18,30 +18,48 @@ class EspaceLocataireRepository {
   static const String _base = '/espace-locataire';
   static const String _baseSaspay = '$_base/saspay';
 
-  /// Demande l'envoi d'un code à 6 chiffres.
-  /// Renvoie le code de démonstration lorsque le serveur le fournit.
-  Future<String?> demanderCode(String telephone) async {
+  /// Vérifie que le numéro est associé à un logement du bailleur.
+  /// Renvoie `true` si un mot de passe a déjà été défini pour ce numéro.
+  Future<bool> verifierTelephone(String telephone) async {
     final reponse = await _client.post(
-      '$_base/connexion',
+      '$_base/verifier-telephone',
       donnees: {'telephone': telephone},
     );
 
-    if (reponse is Map) {
-      return reponse['codeDemo']?.toString();
+    if (reponse is! Map) {
+      throw const ApiException('Réponse inattendue du serveur.');
     }
-    return null;
+
+    return reponse['motDePasseDefini'] == true;
   }
 
-  /// Vérifie le code, enregistre la session et renvoie le locataire connecté.
-  Future<LocataireModel> verifierCode({
+  /// Première connexion : définit le mot de passe et ouvre la session.
+  Future<LocataireModel> definirMotDePasse({
     required String telephone,
-    required String code,
+    required String motDePasse,
   }) async {
     final reponse = await _client.post(
-      '$_base/verifier',
-      donnees: {'telephone': telephone, 'code': code},
+      '$_base/inscription',
+      donnees: {'telephone': telephone, 'motDePasse': motDePasse},
     );
 
+    return _enregistrerSession(reponse);
+  }
+
+  /// Connexion par numéro de téléphone et mot de passe.
+  Future<LocataireModel> connecter({
+    required String telephone,
+    required String motDePasse,
+  }) async {
+    final reponse = await _client.post(
+      '$_base/connexion',
+      donnees: {'telephone': telephone, 'motDePasse': motDePasse},
+    );
+
+    return _enregistrerSession(reponse);
+  }
+
+  Future<LocataireModel> _enregistrerSession(dynamic reponse) async {
     if (reponse is! Map) {
       throw const ApiException('Réponse inattendue du serveur.');
     }
@@ -93,31 +111,6 @@ class EspaceLocataireRepository {
         .whereType<Map>()
         .map((json) => PaiementModel.fromJson(Map<String, dynamic>.from(json)))
         .toList();
-  }
-
-  Future<LoyerModel> payer({
-    required String mois,
-    required int montant,
-    String? modePaiement,
-    String? note,
-  }) async {
-    final reponse = await _authentifie(
-      () => _client.post(
-        '$_base/paiements',
-        donnees: {
-          'mois': mois,
-          'montant': montant,
-          'modePaiement': ?modePaiement,
-          if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
-        },
-      ),
-    );
-
-    if (reponse is! Map) {
-      throw const ApiException('Paiement enregistré mais réponse inattendue.');
-    }
-
-    return LoyerModel.fromJson(Map<String, dynamic>.from(reponse));
   }
 
   /// Réseaux mobile money disponibles pour le paiement en ligne (SasPay).

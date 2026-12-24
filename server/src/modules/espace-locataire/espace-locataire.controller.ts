@@ -13,9 +13,9 @@ import { Throttle } from '@nestjs/throttler';
 import { Public } from '../../common/decorators/public.decorator';
 import {
   ConnexionLocataireDto,
+  InscriptionLocataireDto,
   MessageLocataireDto,
-  PaiementLocataireDto,
-  VerifierCodeLocataireDto,
+  VerifierTelephoneDto,
 } from './dto/espace-locataire.dto';
 import { EspacePublic } from './espace-public.decorator';
 import { EspaceLocataireService } from './espace-locataire.service';
@@ -45,19 +45,27 @@ export class EspaceLocataireController {
   ) {}
 
   @EspacePublic()
-  @Throttle({ default: { limit: 5, ttl: 60_000 } })
-  @Post('connexion')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Post('verifier-telephone')
   @HttpCode(200)
-  connexion(@Body() donnees: ConnexionLocataireDto) {
-    return this.sessions.demanderCode(donnees.telephone);
+  verifierTelephone(@Body() donnees: VerifierTelephoneDto) {
+    return this.sessions.verifierTelephone(donnees.telephone);
+  }
+
+  @EspacePublic()
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Post('inscription')
+  @HttpCode(200)
+  inscription(@Body() donnees: InscriptionLocataireDto) {
+    return this.sessions.inscrire(donnees.telephone, donnees.motDePasse);
   }
 
   @EspacePublic()
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
-  @Post('verifier')
+  @Post('connexion')
   @HttpCode(200)
-  verifier(@Body() donnees: VerifierCodeLocataireDto) {
-    return this.sessions.verifierCode(donnees.telephone, donnees.code);
+  connexion(@Body() donnees: ConnexionLocataireDto) {
+    return this.sessions.connecter(donnees.telephone, donnees.motDePasse);
   }
 
   @EspacePublic()
@@ -81,11 +89,6 @@ export class EspaceLocataireController {
   @Get('paiements')
   paiements(@Req() requete: RequeteLocataire) {
     return this.service.listerPaiements(identifiant(requete));
-  }
-
-  @Post('paiements')
-  payer(@Req() requete: RequeteLocataire, @Body() donnees: PaiementLocataireDto) {
-    return this.service.enregistrerPaiement(identifiant(requete), donnees);
   }
 
   @Get('contrat')

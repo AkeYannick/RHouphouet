@@ -39,7 +39,7 @@ class BiometricViewModel extends ChangeNotifier {
 
       if (!isDeviceSupported) {
         _errorMessage =
-            "Aucun verrouillage sécurisé n'est configuré sur ce téléphone. Activez-le dans vos réglages ou connectez-vous par SMS.";
+            "Aucun verrouillage sécurisé n'est configuré sur ce téléphone. Activez-le dans vos réglages ou connectez-vous avec votre mot de passe.";
         _isAuthenticating = false;
         notifyListeners();
         return false;
@@ -84,7 +84,7 @@ class BiometricViewModel extends ChangeNotifier {
     }
   }
 
-  /// Déconnecte la session pour revenir à l'écran de connexion par SMS
+  /// Déconnecte la session pour revenir à l'écran de connexion par mot de passe
   Future<void> seDeconnecter(VoidCallback onLogout) async {
     await SessionStore.effacer();
     final prefs = await SharedPreferences.getInstance();

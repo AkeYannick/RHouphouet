@@ -519,15 +519,6 @@ const Paiements = () => {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              {statutSaspay.mode && (
-                <span
-                  className={`badge badge-sm ${
-                    statutSaspay.mode === 'production' ? 'badge-success' : 'badge-warning'
-                  }`}
-                >
-                  {statutSaspay.mode === 'production' ? 'Production' : 'Test'}
-                </span>
-              )}
               <span className="badge badge-sm badge-ghost">
                 {statutSaspay.pays} · {statutSaspay.devise}
               </span>

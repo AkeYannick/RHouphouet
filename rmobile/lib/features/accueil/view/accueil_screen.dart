@@ -9,7 +9,7 @@ import 'package:rmobile/features/accueil/model/loyer_model.dart';
 import 'package:rmobile/features/accueil/viewmodel/accueil_viewmodel.dart';
 import 'package:rmobile/features/auth/view/login_screen.dart';
 import 'package:rmobile/features/historique/model/paiement_model.dart';
-import 'package:rmobile/features/paiement/view/declaration_paiement_sheet.dart';
+import 'package:rmobile/features/paiement/view/paiement_saspay_sheet.dart';
 
 class AccueilScreen extends StatefulWidget {
   const AccueilScreen({super.key});
@@ -27,14 +27,14 @@ class _AccueilScreenState extends State<AccueilScreen> {
     super.dispose();
   }
 
-  Future<void> _declarerPaiement(LoyerModel loyer) async {
-    final succes = await afficherDeclarationPaiement(context, loyer);
+  Future<void> _payerLoyer(LoyerModel loyer) async {
+    final succes = await afficherPaiementLoyer(context, loyer);
     if (succes == true && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           backgroundColor: const Color(0xFF16A34A),
           behavior: SnackBarBehavior.floating,
-          content: const Text('Votre paiement a bien été enregistré.'),
+          content: const Text('Votre paiement a bien été confirmé.'),
         ),
       );
     }
@@ -356,7 +356,7 @@ class _AccueilScreenState extends State<AccueilScreen> {
               ),
               if (!solde)
                 ElevatedButton(
-                  onPressed: () => _declarerPaiement(loyer),
+                  onPressed: () => _payerLoyer(loyer),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.blanc,
                     foregroundColor: AppColors.bleuprofond,
@@ -370,7 +370,7 @@ class _AccueilScreenState extends State<AccueilScreen> {
                     ),
                   ),
                   child: const Text(
-                    'Déclarer un paiement',
+                    'Payer mon loyer',
                     style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w700,

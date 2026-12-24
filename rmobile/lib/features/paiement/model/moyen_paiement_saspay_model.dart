@@ -32,6 +32,16 @@ class MoyenPaiementSaspay {
     required this.montantMax,
   });
 
+  bool get estCarte {
+    final libelle = '$reseauCode $reseauNom'.toLowerCase();
+    return libelle.contains('card') ||
+        libelle.contains('carte') ||
+        libelle.contains('visa') ||
+        libelle.contains('master');
+  }
+
+  String get categorie => estCarte ? 'Carte bancaire' : 'Mobile Money';
+
   factory MoyenPaiementSaspay.fromJson(Map<String, dynamic> json) {
     final instructions = json['otpInstructions']?.toString().trim();
 

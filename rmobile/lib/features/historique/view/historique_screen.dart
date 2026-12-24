@@ -9,7 +9,7 @@ import 'package:rmobile/features/accueil/model/loyer_model.dart';
 import 'package:rmobile/features/auth/view/login_screen.dart';
 import 'package:rmobile/features/historique/model/paiement_model.dart';
 import 'package:rmobile/features/historique/viewmodel/historique_viewmodel.dart';
-import 'package:rmobile/features/paiement/view/declaration_paiement_sheet.dart';
+import 'package:rmobile/features/paiement/view/paiement_saspay_sheet.dart';
 
 class HistoriqueScreen extends StatefulWidget {
   const HistoriqueScreen({super.key});
@@ -27,14 +27,14 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
     super.dispose();
   }
 
-  Future<void> _declarerPaiement(LoyerModel loyer) async {
-    final succes = await afficherDeclarationPaiement(context, loyer);
+  Future<void> _payerLoyer(LoyerModel loyer) async {
+    final succes = await afficherPaiementLoyer(context, loyer);
     if (succes == true && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           backgroundColor: const Color(0xFF16A34A),
           behavior: SnackBarBehavior.floating,
-          content: const Text('Votre paiement a bien été enregistré.'),
+          content: const Text('Votre paiement a bien été confirmé.'),
         ),
       );
     }
@@ -269,7 +269,7 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
               ),
               if (loyer.reste > 0)
                 TextButton(
-                  onPressed: () => _declarerPaiement(loyer),
+                  onPressed: () => _payerLoyer(loyer),
                   style: TextButton.styleFrom(
                     foregroundColor: AppColors.bleuBouton,
                     padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -277,7 +277,7 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
                   child: const Text(
-                    'Déclarer un paiement',
+                    'Payer mon loyer',
                     style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w700,

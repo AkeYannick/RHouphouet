@@ -110,6 +110,7 @@ model Locataire {
   nom                String
   telephone          String              @unique
   email              String?             @unique
+  motDePasseHash     String?
   loyerMensuel       Int
   caution            Int                 @default(0)
   dateEntree         DateTime

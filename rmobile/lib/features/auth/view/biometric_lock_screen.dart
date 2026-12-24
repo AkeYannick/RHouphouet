@@ -173,11 +173,11 @@ Future<void> _lancerVerification() async {
 
                   const Spacer(),
 
-                  // Lien de secours vers la connexion par numéro SMS
+                  // Lien de secours vers la connexion par mot de passe
                   TextButton(
                     onPressed: () => _viewModel.seDeconnecter(_allerVersLogin),
                     child: Text(
-                      "Se connecter avec mon numéro SMS",
+                      "Se connecter avec mon mot de passe",
                       style: TextStyle(
                         color: AppColors.bleuBouton,
                         fontSize: 14,

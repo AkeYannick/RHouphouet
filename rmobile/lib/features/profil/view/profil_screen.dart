@@ -34,7 +34,7 @@ class _ProfilScreenState extends State<ProfilScreen> {
           ),
         ),
         content: Text(
-          "Vous devrez recevoir un nouveau code SMS pour vous reconnecter à votre espace.",
+          "Vous devrez saisir votre numéro de téléphone et votre mot de passe pour vous reconnecter à votre espace.",
           style: TextStyle(color: Colors.grey.shade600, fontSize: 14),
         ),
         actions: [

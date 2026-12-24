@@ -7,14 +7,14 @@ import 'package:rmobile/core/themes/statut_couleurs.dart';
 import 'package:rmobile/core/utils/format.dart';
 import 'package:rmobile/core/widgets/pastille_statut.dart';
 import 'package:rmobile/features/accueil/model/loyer_model.dart';
+import 'package:rmobile/features/paiement/model/moyen_paiement_saspay_model.dart';
 import 'package:rmobile/features/paiement/model/transaction_saspay_model.dart';
-import 'package:rmobile/features/paiement/viewmodel/declaration_paiement_viewmodel.dart';
+import 'package:rmobile/features/paiement/viewmodel/paiement_saspay_viewmodel.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-/// Ouvre la feuille de paiement d'un loyer (paiement en ligne SasPay ou
-/// déclaration d'un versement).
-/// Renvoie `true` lorsque le paiement a bien été enregistré ou confirmé.
-Future<bool?> afficherDeclarationPaiement(
+/// Ouvre la feuille de paiement en ligne d'un loyer via l'agrégateur SasPay.
+/// Renvoie `true` lorsque le paiement a été confirmé par SasPay.
+Future<bool?> afficherPaiementLoyer(
   BuildContext context,
   LoyerModel loyer,
 ) {
@@ -22,26 +22,25 @@ Future<bool?> afficherDeclarationPaiement(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
-    builder: (_) => DeclarationPaiementSheet(loyer: loyer),
+    builder: (_) => PaiementSaspaySheet(loyer: loyer),
   );
 }
 
-class DeclarationPaiementSheet extends StatefulWidget {
+class PaiementSaspaySheet extends StatefulWidget {
   final LoyerModel loyer;
 
-  const DeclarationPaiementSheet({super.key, required this.loyer});
+  const PaiementSaspaySheet({super.key, required this.loyer});
 
   @override
-  State<DeclarationPaiementSheet> createState() =>
-      _DeclarationPaiementSheetState();
+  State<PaiementSaspaySheet> createState() => _PaiementSaspaySheetState();
 }
 
-class _DeclarationPaiementSheetState extends State<DeclarationPaiementSheet>
+class _PaiementSaspaySheetState extends State<PaiementSaspaySheet>
     with WidgetsBindingObserver {
   static const int _maxTentatives = 60;
   static const Duration _intervalleSuivi = Duration(seconds: 5);
 
-  late final DeclarationPaiementViewModel _viewModel;
+  late final PaiementSaspayViewModel _viewModel;
   Timer? _minuterie;
   int _tentatives = 0;
   String? _urlOuverte;
@@ -51,7 +50,7 @@ class _DeclarationPaiementSheetState extends State<DeclarationPaiementSheet>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _viewModel = DeclarationPaiementViewModel(loyer: widget.loyer);
+    _viewModel = PaiementSaspayViewModel(loyer: widget.loyer);
   }
 
   @override
@@ -64,7 +63,8 @@ class _DeclarationPaiementSheetState extends State<DeclarationPaiementSheet>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // Au retour de la page de paiement externe, on revérifie sans attendre.
+    // Au retour de l'application ou de la page de paiement externe, on
+    // revérifie sans attendre.
     if (state == AppLifecycleState.resumed &&
         _viewModel.transaction?.estEnAttente == true) {
       _rafraichirStatut(silencieux: true);
@@ -172,7 +172,8 @@ class _DeclarationPaiementSheetState extends State<DeclarationPaiementSheet>
 
     if (resultat == ResultatPaiementSaspay.enAttente) {
       // Si SasPay fournit une page de paiement (checkout_url), elle doit être
-      // ouverte pour que le paiement ait lieu.
+      // ouverte pour que le paiement ait lieu (redirection vers l'application
+      // du réseau ou page de paiement hébergée).
       await _ouvrirUrlSiNecessaire();
       if (!mounted) return;
       _demarrerSuivi();
@@ -220,21 +221,11 @@ class _DeclarationPaiementSheetState extends State<DeclarationPaiementSheet>
     _viewModel.reinitialiserTransaction();
   }
 
-  Future<void> _enregistrer() async {
-    FocusScope.of(context).unfocus();
-    final succes = await _viewModel.enregistrer();
-    if (succes && mounted) {
-      Navigator.of(context).pop(true);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: _viewModel,
       builder: (context, child) {
-        final enLigne = _viewModel.mode == ModePaiementSheet.enLigne;
-
         return Padding(
           padding: EdgeInsets.only(
             bottom: MediaQuery.of(context).viewInsets.bottom,
@@ -266,16 +257,8 @@ class _DeclarationPaiementSheetState extends State<DeclarationPaiementSheet>
                     _entete(),
                     const SizedBox(height: 16),
                     _resumeLoyer(),
-                    if (_viewModel.enLigneDisponible &&
-                        _viewModel.transaction == null) ...[
-                      const SizedBox(height: 16),
-                      _selecteurMode(enLigne),
-                    ],
                     const SizedBox(height: 20),
-                    if (enLigne)
-                      ..._contenuEnLigne()
-                    else
-                      ..._contenuDeclaration(),
+                    ..._contenuPaiement(),
                   ],
                 ),
               ),
@@ -287,12 +270,9 @@ class _DeclarationPaiementSheetState extends State<DeclarationPaiementSheet>
   }
 
   Widget _entete() {
-    final enLigne = _viewModel.mode == ModePaiementSheet.enLigne;
     final titre = _viewModel.transaction != null
         ? 'Paiement en ligne'
-        : enLigne && _viewModel.enLigneDisponible
-        ? 'Payer mon loyer'
-        : 'Déclarer un paiement';
+        : 'Payer mon loyer';
 
     return Row(
       children: [
@@ -363,95 +343,7 @@ class _DeclarationPaiementSheetState extends State<DeclarationPaiementSheet>
     );
   }
 
-  Widget _selecteurMode(bool enLigne) {
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF3F6FB),
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: _ongletMode(
-              libelle: 'Payer en ligne',
-              icone: Icons.credit_card_rounded,
-              selectionne: enLigne,
-              onTap: () =>
-                  _viewModel.changerModeSheet(ModePaiementSheet.enLigne),
-            ),
-          ),
-          Expanded(
-            child: _ongletMode(
-              libelle: 'Déclarer un versement',
-              icone: Icons.edit_note_rounded,
-              selectionne: !enLigne,
-              onTap: () =>
-                  _viewModel.changerModeSheet(ModePaiementSheet.declaration),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _ongletMode({
-    required String libelle,
-    required IconData icone,
-    required bool selectionne,
-    required VoidCallback onTap,
-  }) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: _viewModel.isLoading ? null : onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
-        decoration: BoxDecoration(
-          color: selectionne ? AppColors.blanc : Colors.transparent,
-          borderRadius: BorderRadius.circular(11),
-          boxShadow: selectionne
-              ? [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.06),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
-                  ),
-                ]
-              : null,
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              icone,
-              size: 16,
-              color: selectionne
-                  ? AppColors.bleuBouton
-                  : Colors.grey.shade600,
-            ),
-            const SizedBox(width: 6),
-            Flexible(
-              child: Text(
-                libelle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: selectionne
-                      ? AppColors.bleuBouton
-                      : Colors.grey.shade600,
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  List<Widget> _contenuEnLigne() {
+  List<Widget> _contenuPaiement() {
     if (_viewModel.chargementMoyens) {
       return [
         const Padding(
@@ -474,58 +366,31 @@ class _DeclarationPaiementSheetState extends State<DeclarationPaiementSheet>
       return _suiviTransaction(transaction);
     }
 
+    if (_viewModel.moyens.isEmpty) {
+      return _moyensIndisponibles();
+    }
+
     final moyen = _viewModel.moyenSelectionne;
 
     return [
       _etiquette('Montant à payer'),
       const SizedBox(height: 8),
       _champMontant(),
-      if (_viewModel.moyens.isNotEmpty) ...[
-        const SizedBox(height: 20),
-        _etiquette('Réseau de paiement'),
+      const SizedBox(height: 20),
+      _etiquette('Moyen de paiement'),
+      const SizedBox(height: 10),
+      ..._viewModel.moyens.map(_carteMoyen),
+      if (moyen != null &&
+          (moyen.montantMin != null || moyen.montantMax != null)) ...[
         const SizedBox(height: 10),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: _viewModel.moyens.map((element) {
-            final selectionne =
-                _viewModel.moyenSelectionne?.reseauCode == element.reseauCode;
-            return ChoiceChip(
-              label: Text(element.reseauNom),
-              selected: selectionne,
-              onSelected: _viewModel.isLoading
-                  ? null
-                  : (_) => _viewModel.choisirMoyen(element),
-              selectedColor: const Color(0xFFEDF1FC),
-              backgroundColor: const Color(0xFFF9FAFB),
-              checkmarkColor: AppColors.bleuBouton,
-              side: BorderSide(
-                color: selectionne
-                    ? AppColors.bleuBouton
-                    : Colors.grey.shade300,
-              ),
-              labelStyle: TextStyle(
-                color: selectionne
-                    ? AppColors.bleuBouton
-                    : Colors.grey.shade700,
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-              ),
-            );
-          }).toList(),
-        ),
-        if (moyen != null &&
-            (moyen.montantMin != null || moyen.montantMax != null)) ...[
-          const SizedBox(height: 10),
-          Text(
-            _texteBornes(moyen.montantMin, moyen.montantMax),
-            style: TextStyle(
-              color: Colors.grey.shade600,
-              fontSize: 12,
-              fontWeight: FontWeight.w500,
-            ),
+        Text(
+          _texteBornes(moyen.montantMin, moyen.montantMax),
+          style: TextStyle(
+            color: Colors.grey.shade600,
+            fontSize: 12,
+            fontWeight: FontWeight.w500,
           ),
-        ],
+        ),
       ],
       if (moyen != null && moyen.otpRequis) ...[
         const SizedBox(height: 18),
@@ -582,7 +447,7 @@ class _DeclarationPaiementSheetState extends State<DeclarationPaiementSheet>
       ),
       const SizedBox(height: 8),
       Text(
-        'Vous serez redirigé vers la page sécurisée SasPay. Votre loyer est mis à jour uniquement lorsque le paiement est confirmé.',
+        'Vous serez redirigé vers votre application de paiement ou la page sécurisée SasPay pour finaliser le paiement. Votre loyer est mis à jour uniquement lorsque le paiement est confirmé.',
         textAlign: TextAlign.center,
         style: TextStyle(
           color: Colors.grey.shade500,
@@ -591,6 +456,160 @@ class _DeclarationPaiementSheetState extends State<DeclarationPaiementSheet>
         ),
       ),
     ];
+  }
+
+  List<Widget> _moyensIndisponibles() {
+    final erreur = _viewModel.erreurMoyens;
+    return [
+      Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFEF2F2),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(Icons.error_outline_rounded, color: Colors.red.shade600),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Moyens de paiement indisponibles',
+                    style: TextStyle(
+                      color: AppColors.bleuprofond,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    erreur ??
+                        "Aucun moyen de paiement n'est proposé pour le moment. Réessayez dans un instant.",
+                    style: TextStyle(
+                      color: Colors.grey.shade700,
+                      fontSize: 12.5,
+                      height: 1.4,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 16),
+      SizedBox(
+        width: double.infinity,
+        height: 50,
+        child: OutlinedButton.icon(
+          onPressed: _viewModel.isLoading ? null : _viewModel.chargerMoyens,
+          icon: const Icon(Icons.refresh_rounded, size: 18),
+          label: const Text(
+            'Réessayer',
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+          ),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: AppColors.bleuBouton,
+            side: const BorderSide(color: AppColors.bleuBouton),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+          ),
+        ),
+      ),
+    ];
+  }
+
+  Widget _carteMoyen(MoyenPaiementSaspay moyen) {
+    final selectionne =
+        _viewModel.moyenSelectionne?.reseauCode == moyen.reseauCode;
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: _viewModel.isLoading
+            ? null
+            : () => _viewModel.choisirMoyen(moyen),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            color: selectionne
+                ? const Color(0xFFEDF1FC)
+                : const Color(0xFFF9FAFB),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: selectionne
+                  ? AppColors.bleuBouton
+                  : Colors.grey.shade300,
+              width: selectionne ? 1.6 : 1,
+            ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: selectionne
+                      ? AppColors.bleuBouton
+                      : const Color(0xFFEDF1FC),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(
+                  moyen.estCarte
+                      ? Icons.credit_card_rounded
+                      : Icons.phone_android_rounded,
+                  size: 20,
+                  color: selectionne ? AppColors.blanc : AppColors.bleuBouton,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      moyen.reseauNom,
+                      style: TextStyle(
+                        color: selectionne
+                            ? AppColors.bleuBouton
+                            : AppColors.bleuprofond,
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      moyen.categorie,
+                      style: TextStyle(
+                        color: Colors.grey.shade600,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(
+                selectionne
+                    ? Icons.check_circle_rounded
+                    : Icons.radio_button_unchecked_rounded,
+                size: 22,
+                color: selectionne
+                    ? AppColors.bleuBouton
+                    : Colors.grey.shade400,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   List<Widget> _suiviTransaction(TransactionSaspayModel transaction) {
@@ -834,87 +853,6 @@ class _DeclarationPaiementSheetState extends State<DeclarationPaiementSheet>
             style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
           ),
         ),
-      ),
-    ];
-  }
-
-  List<Widget> _contenuDeclaration() {
-    return [
-      _etiquette('Montant versé'),
-      const SizedBox(height: 8),
-      _champMontant(),
-      const SizedBox(height: 20),
-      _etiquette('Moyen de paiement'),
-      const SizedBox(height: 10),
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: DeclarationPaiementViewModel.modes.map((mode) {
-          final selectionne = _viewModel.modePaiement == mode;
-          return ChoiceChip(
-            label: Text(libelleModePaiement(mode)),
-            selected: selectionne,
-            onSelected: _viewModel.isLoading
-                ? null
-                : (_) => _viewModel.changerMode(mode),
-            selectedColor: const Color(0xFFEDF1FC),
-            backgroundColor: const Color(0xFFF9FAFB),
-            checkmarkColor: AppColors.bleuBouton,
-            side: BorderSide(
-              color: selectionne
-                  ? AppColors.bleuBouton
-                  : Colors.grey.shade300,
-            ),
-            labelStyle: TextStyle(
-              color: selectionne
-                  ? AppColors.bleuBouton
-                  : Colors.grey.shade700,
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-            ),
-          );
-        }).toList(),
-      ),
-      const SizedBox(height: 18),
-      TextField(
-        controller: _viewModel.noteController,
-        maxLines: 2,
-        maxLength: 160,
-        onChanged: (_) => _viewModel.clearError(),
-        decoration: InputDecoration(
-          hintText: 'Référence du transfert, remarque (facultatif)',
-          hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 13),
-          counterText: '',
-          filled: true,
-          fillColor: const Color(0xFFF9FAFB),
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 16,
-            vertical: 14,
-          ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14),
-            borderSide: BorderSide(color: Colors.grey.shade300),
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14),
-            borderSide: const BorderSide(
-              color: AppColors.bleuBouton,
-              width: 1.6,
-            ),
-          ),
-        ),
-      ),
-      if (_viewModel.errorMessage != null) ...[
-        const SizedBox(height: 10),
-        _texteErreur(_viewModel.errorMessage!),
-      ],
-      const SizedBox(height: 18),
-      _boutonPrincipal(libelle: 'Enregistrer mon paiement', onPressed: _enregistrer),
-      const SizedBox(height: 8),
-      Text(
-        "Votre bailleur est notifié dès l'enregistrement du versement.",
-        textAlign: TextAlign.center,
-        style: TextStyle(color: Colors.grey.shade500, fontSize: 11.5),
       ),
     ];
   }
