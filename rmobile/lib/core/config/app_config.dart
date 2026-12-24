@@ -15,14 +15,14 @@ class AppConfig {
     }
 
     if (kIsWeb) {
-      return 'http://localhost:5000/api';
+      return 'https://rhouphouet.onrender.com/api';
     }
 
     // L'émulateur Android accède à la machine hôte via 10.0.2.2
     if (defaultTargetPlatform == TargetPlatform.android) {
-      return 'http://10.0.2.2:5000/api';
+      return 'https://rhouphouet.onrender.com/api';
     }
 
-    return 'http://localhost:5000/api';
+    return 'https://rhouphouet.onrender.com/api';
   }
 }
