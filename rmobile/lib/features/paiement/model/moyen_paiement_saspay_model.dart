@@ -1,13 +1,3 @@
-int? _entierOptionnel(dynamic valeur) {
-  if (valeur is num) {
-    return valeur.toInt();
-  }
-  if (valeur is String) {
-    return num.tryParse(valeur)?.toInt();
-  }
-  return null;
-}
-
 /// Réseau de paiement mobile money disponible pour le pays du bailleur.
 class MoyenPaiementSaspay {
   final String paysCode;
@@ -17,8 +7,6 @@ class MoyenPaiementSaspay {
   final String reseauNom;
   final bool otpRequis;
   final String? otpInstructions;
-  final int? montantMin;
-  final int? montantMax;
 
   const MoyenPaiementSaspay({
     required this.paysCode,
@@ -28,8 +16,6 @@ class MoyenPaiementSaspay {
     required this.reseauNom,
     required this.otpRequis,
     required this.otpInstructions,
-    required this.montantMin,
-    required this.montantMax,
   });
 
   bool get estCarte {
@@ -55,8 +41,6 @@ class MoyenPaiementSaspay {
       otpRequis: json['otpRequis'] == true,
       otpInstructions:
           instructions == null || instructions.isEmpty ? null : instructions,
-      montantMin: _entierOptionnel(json['montantMin']),
-      montantMax: _entierOptionnel(json['montantMax']),
     );
   }
 }

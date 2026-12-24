@@ -72,7 +72,7 @@ class BiometricViewModel extends ChangeNotifier {
       } else if (e.code == LocalAuthExceptionCode.userCanceled) {
         _errorMessage = "Authentification annulée.";
       } else {
-        _errorMessage = "Erreur biométrique : ${e.description ?? e.code.name}";
+        _errorMessage = "Impossible de vérifier votre identité. Réessayez.";
       }
       notifyListeners();
       return false;

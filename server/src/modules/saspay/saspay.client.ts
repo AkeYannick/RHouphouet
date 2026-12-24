@@ -5,6 +5,7 @@ import {
   ForbiddenException,
   HttpException,
   Injectable,
+  Logger,
   NotFoundException,
   ServiceUnavailableException,
   UnprocessableEntityException,
@@ -148,6 +149,7 @@ interface OptionsRequete {
 
 @Injectable()
 export class SaspayClient {
+  private readonly logger = new Logger(SaspayClient.name);
   private readonly apiKey: string | undefined;
   private readonly baseUrl: string;
 
@@ -228,12 +230,20 @@ export class SaspayClient {
   }
 
   private leverErreur(statut: number, donnees: unknown): never {
+    // Le détail renvoyé par SasPay reste dans les journaux serveur ; le client
+    // ne reçoit que des messages génériques.
     const message = messageErreurSaspay(donnees);
     const code = codeErreurSaspay(donnees);
 
+    this.logger.warn(
+      `Erreur SasPay HTTP ${statut}${code ? ` (${code})` : ''} : ${message ?? 'sans détail'}`,
+    );
+
     switch (statut) {
       case 400:
-        throw new BadRequestException(message ?? 'La demande de paiement est invalide.');
+        throw new BadRequestException(
+          'La demande de paiement est invalide. Vérifiez les informations saisies et réessayez.',
+        );
       case 401:
         throw new ServiceUnavailableException(
           'Le paiement en ligne n’est pas correctement configuré. Contactez votre bailleur.',
@@ -244,15 +254,15 @@ export class SaspayClient {
             'Le paiement en ligne n’est pas correctement configuré. Contactez votre bailleur.',
           );
         }
-        throw new ForbiddenException(message ?? 'Opération de paiement non autorisée.');
+        throw new ForbiddenException('Opération de paiement non autorisée.');
       case 404:
-        throw new NotFoundException(message ?? 'Transaction de paiement introuvable.');
+        throw new NotFoundException('Transaction de paiement introuvable.');
       case 409:
         throw new ConflictException(
           'Un paiement identique est déjà en cours de traitement. Patientez un instant puis vérifiez son statut.',
         );
       case 410:
-        throw new BadRequestException(message ?? 'Ce lien de paiement a expiré.');
+        throw new BadRequestException('Ce lien de paiement a expiré.');
       case 422:
         if (code === 'prepayment_otp_missing') {
           throw new UnprocessableEntityException(
@@ -260,7 +270,7 @@ export class SaspayClient {
           );
         }
         throw new UnprocessableEntityException(
-          message ?? 'Le paiement ne peut pas être effectué pour le moment.',
+          'Le paiement ne peut pas être effectué pour le moment.',
         );
       case 429:
         throw new HttpException(
@@ -269,7 +279,7 @@ export class SaspayClient {
         );
       case 503:
         throw new ServiceUnavailableException(
-          message ?? 'Le service de paiement est momentanément indisponible. Réessayez dans un instant.',
+          'Le service de paiement est momentanément indisponible. Réessayez dans un instant.',
         );
       default:
         if (statut >= 500) {
@@ -277,7 +287,7 @@ export class SaspayClient {
             'Le service de paiement est momentanément indisponible. Réessayez dans un instant.',
           );
         }
-        throw new BadRequestException(message ?? 'La demande de paiement n’a pas pu aboutir.');
+        throw new BadRequestException('La demande de paiement n’a pas pu aboutir.');
     }
   }
 

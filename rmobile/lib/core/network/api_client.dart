@@ -88,51 +88,98 @@ class ApiClient {
   }
 
   ApiException _exception(DioException erreur) {
-    final message = _messageErreur(erreur);
-    final statut = erreur.response?.statusCode;
-    final details = kDebugMode
-        ? '\n[API : ${AppConfig.urlApi} · ${erreur.type.name}'
-              '${statut != null ? ' · HTTP $statut' : ''}]'
-        : '';
-    return ApiException('$message$details', statut: statut ?? 0);
+    final statut = erreur.response?.statusCode ?? 0;
+    final message = _messageUtilisateur(erreur, statut);
+
+    if (kDebugMode) {
+      debugPrint(
+        '[API] ${erreur.requestOptions.method} ${erreur.requestOptions.path}'
+        ' · ${erreur.type.name}${statut != 0 ? ' · HTTP $statut' : ''}'
+        ' · ${_detailTechnique(erreur)}',
+      );
+    }
+
+    return ApiException(message, statut: statut);
   }
 
-  String _messageErreur(DioException erreur) {
-    var donnees = erreur.response?.data;
+  /// Message destiné au locataire : jamais de détail technique ni de message
+  /// brut du serveur ou de l'agrégateur.
+  String _messageUtilisateur(DioException erreur, int statut) {
+    if (statut == 0 ||
+        erreur.type == DioExceptionType.connectionTimeout ||
+        erreur.type == DioExceptionType.receiveTimeout ||
+        erreur.type == DioExceptionType.sendTimeout ||
+        erreur.type == DioExceptionType.connectionError) {
+      return 'Problème de connexion. Vérifiez votre réseau et réessayez.';
+    }
 
-    if (donnees is List<int>) {
+    if (statut == 429) {
+      return 'Trop de tentatives. Réessayez dans quelques instants.';
+    }
+
+    if (statut >= 500) {
+      return 'Problème de connexion. Réessayez dans un instant.';
+    }
+
+    final message = _messageServeur(erreur.response?.data);
+    if (message != null) return message;
+
+    return 'Problème de connexion. Réessayez.';
+  }
+
+  String? _messageServeur(dynamic donnees) {
+    var contenu = donnees;
+
+    if (contenu is List<int>) {
       try {
-        donnees = jsonDecode(utf8.decode(donnees));
+        contenu = jsonDecode(utf8.decode(contenu));
       } catch (_) {
-        donnees = null;
+        contenu = null;
       }
     }
 
+    if (contenu is! Map) return null;
+
+    final message = contenu['message'];
+    final texte = switch (message) {
+      String value => value.trim(),
+      List value => value.map((e) => '$e').join(' ').trim(),
+      _ => '',
+    };
+
+    return _estMessageUtilisateur(texte) ? texte : null;
+  }
+
+  /// Filtré pour ne laisser passer qu'un message métier court et lisible.
+  bool _estMessageUtilisateur(String texte) {
+    if (texte.isEmpty || texte.length > 160 || texte.contains('\n')) {
+      return false;
+    }
+
+    final minuscules = texte.toLowerCase();
+    const marqueursTechniques = [
+      'http',
+      'exception',
+      'error',
+      'stack',
+      'prisma',
+      'saspay',
+      'econn',
+      'timeout',
+      'sql',
+      'nest',
+      'dio',
+    ];
+
+    return !marqueursTechniques.any(minuscules.contains);
+  }
+
+  String _detailTechnique(DioException erreur) {
+    final donnees = erreur.response?.data;
     if (donnees is Map) {
       final message = donnees['message'];
-      if (message is String && message.isNotEmpty) {
-        return message;
-      }
-      if (message is List && message.isNotEmpty) {
-        return message.join(' · ');
-      }
+      if (message != null) return '$message';
     }
-
-    if (donnees is String && donnees.isNotEmpty) {
-      return donnees;
-    }
-
-    if (erreur.type == DioExceptionType.connectionTimeout ||
-        erreur.type == DioExceptionType.receiveTimeout ||
-        erreur.type == DioExceptionType.connectionError) {
-      return 'Le service est momentanément indisponible. Vérifiez votre connexion.';
-    }
-
-    final statut = erreur.response?.statusCode;
-    if (statut != null && statut >= 500) {
-      return 'Le service est momentanément indisponible. Réessayez dans un instant.';
-    }
-
-    return 'La demande n’a pas pu aboutir. Veuillez réessayer.';
+    return erreur.message ?? '';
   }
 }

@@ -380,18 +380,6 @@ class _PaiementSaspaySheetState extends State<PaiementSaspaySheet>
       _etiquette('Moyen de paiement'),
       const SizedBox(height: 10),
       ..._viewModel.moyens.map(_carteMoyen),
-      if (moyen != null &&
-          (moyen.montantMin != null || moyen.montantMax != null)) ...[
-        const SizedBox(height: 10),
-        Text(
-          _texteBornes(moyen.montantMin, moyen.montantMax),
-          style: TextStyle(
-            color: Colors.grey.shade600,
-            fontSize: 12,
-            fontWeight: FontWeight.w500,
-          ),
-        ),
-      ],
       if (moyen != null && moyen.otpRequis) ...[
         const SizedBox(height: 18),
         _etiquette('Code OTP (${moyen.reseauNom})'),
@@ -821,11 +809,9 @@ class _PaiementSaspaySheetState extends State<PaiementSaspaySheet>
         couleurIcone: echec ? Colors.red.shade600 : Colors.grey.shade600,
         icone: echec ? Icons.error_outline_rounded : Icons.cancel_outlined,
         titre: echec ? 'Paiement non abouti' : 'Paiement annulé',
-        texte:
-            transaction.erreur ??
-            (echec
-                ? "Le paiement n'a pas abouti. Vous pouvez réessayer."
-                : 'Cette demande de paiement a été annulée.'),
+        texte: echec
+            ? "Le paiement n'a pas abouti. Vérifiez vos informations ou réessayez."
+            : 'Cette demande de paiement a été annulée.',
       ),
       if (_viewModel.errorMessage != null) ...[
         const SizedBox(height: 10),
@@ -974,16 +960,6 @@ class _PaiementSaspaySheetState extends State<PaiementSaspaySheet>
         fontWeight: FontWeight.w500,
       ),
     );
-  }
-
-  String _texteBornes(int? minimum, int? maximum) {
-    if (minimum != null && maximum != null) {
-      return 'Montant autorisé : ${formaterMontant(minimum)} à ${formaterMontant(maximum)}';
-    }
-    if (minimum != null) {
-      return 'Montant minimum : ${formaterMontant(minimum)}';
-    }
-    return 'Montant maximum : ${formaterMontant(maximum!)}';
   }
 
   Widget _encart({

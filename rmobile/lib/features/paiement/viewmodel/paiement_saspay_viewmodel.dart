@@ -161,20 +161,6 @@ class PaiementSaspayViewModel extends ChangeNotifier {
       return null;
     }
 
-    if (moyen.montantMin != null && montant < moyen.montantMin!) {
-      signalerErreur(
-        'Le montant minimum pour ${moyen.reseauNom} est de '
-        '${formaterMontant(moyen.montantMin!)}.',
-      );
-      return null;
-    }
-    if (moyen.montantMax != null && montant > moyen.montantMax!) {
-      signalerErreur(
-        'Le montant maximum pour ${moyen.reseauNom} est de '
-        '${formaterMontant(moyen.montantMax!)}.',
-      );
-      return null;
-    }
     if (moyen.otpRequis && otpController.text.trim().isEmpty) {
       signalerErreur(
         moyen.otpInstructions ??
